@@ -2,6 +2,7 @@ package poker
 
 import (
 	"errors"
+	"slices"
 )
 
 var (
@@ -16,6 +17,9 @@ type Table struct {
 	ID      int64
 	Hands   []Hand
 	Players []Player
+
+	// waiting is set when the next hand was due but too few players were ready.
+	waiting bool
 }
 
 func (t *Table) CurrentHand() *Hand {
@@ -28,7 +32,7 @@ func (t *Table) CurrentHand() *Hand {
 
 // Player finds a seated player, preferring their state in the current hand.
 // Players who sit before or during a hand are not part of it.
-func (t *Table) Player(userID int64) *Player {
+func (t *Table) ActivePlayer(userID int64) *Player {
 	if player := t.CurrentHand().Player(userID); player != nil {
 		return player
 	}
@@ -42,8 +46,18 @@ func (t *Table) Player(userID int64) *Player {
 	return nil
 }
 
+func (t *Table) Player(userID int64) *Player {
+	for i := range t.Players {
+		if t.Players[i].UserID == userID {
+			return &t.Players[i]
+		}
+	}
+
+	return nil
+}
+
 func (t *Table) Sit(userID int64, name string) error {
-	if t.Player(userID) != nil {
+	if t.ActivePlayer(userID) != nil {
 		return ErrAlreadySeated
 	}
 
@@ -62,9 +76,7 @@ func (t *Table) Sit(userID int64, name string) error {
 
 	t.Players = append(t.Players, player)
 
-	if t.CurrentHand() == nil && t.CanStartHand() {
-		t.NewHand()
-	}
+	t.startWaitingHand()
 
 	return nil
 }
@@ -79,6 +91,24 @@ func (t *Table) CanStartHand() bool {
 	}
 
 	return ready >= 2
+}
+
+// StartNextHand deals the next hand, or leaves the table waiting for players.
+func (t *Table) StartNextHand() {
+	t.Players = slices.DeleteFunc(t.Players, func(p Player) bool { return p.Leaving })
+
+	t.waiting = !t.CanStartHand()
+	if !t.waiting {
+		t.NewHand()
+	}
+}
+
+// startWaitingHand does nothing during a hand or the pause after it, when the
+// next hand is already on its way.
+func (t *Table) startWaitingHand() {
+	if t.CurrentHand() == nil || t.waiting {
+		t.StartNextHand()
+	}
 }
 
 func (t *Table) NewHand() *Hand {
@@ -111,16 +141,17 @@ func (t *Table) NewHand() *Hand {
 	}
 
 	if lastHand != nil {
-		hand.SBSeat = hand.nextSeat(lastHand.SBSeat)
+		hand.SBSeat = hand.NextSeat(lastHand.SBSeat)
 	} else {
 		lastSeat := len(hand.Players) - 1
-		hand.SBSeat = hand.nextSeat(&lastSeat)
+		hand.SBSeat = hand.NextSeat(&lastSeat)
 	}
-	hand.BBSeat = hand.nextSeat(hand.SBSeat)
+	hand.BBSeat = hand.NextSeat(hand.SBSeat)
+	hand.ButtonSeat = hand.buttonSeat()
 
 	//Set turn seat
 	if hand.BBSeat != nil {
-		hand.TurnSeat = hand.nextSeat(hand.BBSeat)
+		hand.TurnSeat = hand.NextSeat(hand.BBSeat)
 	}
 
 	hand.PostBlinds()
@@ -193,6 +224,8 @@ func (t *Table) ComeBack(userID int64) error {
 			t.Players[i].SatOut = false
 		}
 	}
+
+	t.startWaitingHand()
 
 	return nil
 }

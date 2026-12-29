@@ -72,6 +72,11 @@ func TestTheTableShowsTheSignedInPlayersState(t *testing.T) {
 		AssertProp("player.seat", 1).
 		AssertProp("player.stack", 980).
 		AssertProp("player.committed", 20).
+		AssertProp("players.0.committed", 10).
+		AssertProp("players.1.committed", 20).
+		AssertProp("buttonSeat", 0).
+		AssertProp("sbSeat", 0).
+		AssertProp("bbSeat", 1).
 		AssertPropCount("player.cards", 2)
 }
 
@@ -81,7 +86,10 @@ func TestTheTableHasNoPlayerForSomeoneNotSeated(t *testing.T) {
 
 	client.ActingAs(&user).Get("/tables/7").
 		AssertOK().
-		AssertProp("player", nil)
+		AssertProp("player", nil).
+		AssertProp("buttonSeat", nil).
+		AssertProp("sbSeat", nil).
+		AssertProp("bbSeat", nil)
 }
 
 func TestEveryPlayerSeesTheirSeatAfterSitting(t *testing.T) {
@@ -168,6 +176,9 @@ func TestSittingOutHeadsUpIsShownOnceTheHandEnds(t *testing.T) {
 	client.ActingAs(&opponent).Post("/tables/7/sit", nil)
 	client.ActingAs(&user).Post("/tables/7/sitout", nil)
 	client.ActingAs(&opponent).Get("/tables/7").AssertProp("players.0.sat_out", false)
+	client.ActingAs(&user).Get("/tables/7").
+		AssertProp("player.sat_out", true).
+		AssertPropCount("player.cards", 2)
 
 	client.ActingAs(&user).Post("/tables/7/fold", nil)
 	client.ActingAs(&opponent).Get("/tables/7").AssertProp("players.0.sat_out", true)
@@ -227,4 +238,21 @@ func TestTheTableShowsWhoHasFolded(t *testing.T) {
 		AssertProp("players.0.folded", true).
 		AssertProp("players.1.has_cards", true).
 		AssertPropCount("players.1.showdown_cards", 0)
+}
+
+func TestComingBackStartsAHandWhenTheTableWasWaiting(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	opponent := client.Create(factories.User)
+
+	client.ActingAs(&user).Post("/tables/7/sit", nil)
+	client.ActingAs(&user).Post("/tables/7/sitout", nil)
+	client.ActingAs(&opponent).Post("/tables/7/sit", nil)
+	client.ActingAs(&user).Get("/tables/7").AssertPropCount("player.cards", 0)
+
+	client.ActingAs(&user).Post("/tables/7/comeback", nil).AssertRedirectToRoute("tables.show", 7)
+
+	client.ActingAs(&user).Get("/tables/7").
+		AssertProp("player.sat_out", false).
+		AssertPropCount("player.cards", 2)
 }

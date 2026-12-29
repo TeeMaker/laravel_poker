@@ -32,6 +32,7 @@ type SeatedPlayer struct {
 	Name          string        `json:"name"`
 	Seat          int           `json:"seat"`
 	Stack         int           `json:"stack"`
+	Committed     int           `json:"committed"`
 	SatOut        bool          `json:"sat_out"`
 	Folded        bool          `json:"folded"`
 	HasCards      bool          `json:"has_cards"`
@@ -52,11 +53,16 @@ func Show(r *web.Request) *web.Response {
 	var currentBet int
 	var communityCards []*poker.Card
 	var winningCards []*poker.Card
+	var bbSeat *int
+	var sbSeat *int
+	var buttonSeat *int
 	players := []SeatedPlayer{}
 	err = services.From(r).Tables.With(id, func(table *poker.Table) error {
 		if seated := table.Player(user.ID); seated != nil {
 			// Copied because the page renders after the table's lock is released...
-			snapshot := *seated
+			snapshot := *table.ActivePlayer(user.ID)
+			// Sitting out only reaches the hand when the next one starts.
+			snapshot.SatOut = seated.SatOut
 			player = &snapshot
 		}
 		if hand := table.CurrentHand(); hand != nil {
@@ -65,9 +71,12 @@ func Show(r *web.Request) *web.Response {
 			currentBet = hand.CurrentBet
 			communityCards = hand.CommunityCards
 			winningCards = hand.WinningCards
+			bbSeat = hand.BBSeat
+			sbSeat = hand.SBSeat
+			buttonSeat = hand.ButtonSeat
 		}
 		for _, seated := range table.Players {
-			current := table.Player(seated.UserID)
+			current := table.ActivePlayer(seated.UserID)
 			satOut := current.SatOut
 			// Players who were not dealt in also count as folded in the hand.
 			dealtIn := len(current.Cards) > 0
@@ -79,8 +88,9 @@ func Show(r *web.Request) *web.Response {
 				Name:          current.Name,
 				Seat:          current.Seat,
 				Stack:         current.Stack,
+				Committed:     current.Committed,
 				SatOut:        satOut,
-				Folded:        dealtIn && current.Folded,
+				Folded:        current.Folded && current.Acted,
 				HasCards:      dealtIn && !current.Folded,
 				ShowDownCards: table.CurrentHand().ShowdownCards(seated.UserID),
 			})
@@ -92,7 +102,10 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("Tables", inertia.Props{"id": id, "player": player, "players": players, "pot": pot, "currentSeat": currentSeat, "currentBet": currentBet, "communityCards": communityCards, "winningCards": winningCards})
+	return inertia.Render("Tables", inertia.Props{"id": id, "player": player,
+		"players": players, "pot": pot, "currentSeat": currentSeat,
+		"currentBet": currentBet, "communityCards": communityCards, "winningCards": winningCards,
+		"bbSeat": bbSeat, "sbSeat": sbSeat, "buttonSeat": buttonSeat})
 }
 
 func Sit(r *web.Request) *web.Response {
@@ -251,22 +264,14 @@ func Call(r *web.Request) *web.Response {
 	return web.RedirectRoute("tables.show", id)
 }
 
-const showdownPause = 5 * time.Second
+const showdownPause = 3 * time.Second
 
 func startNextHand(r *web.Request, id int64) {
 	r.Background(func(ctx context.Context) error {
 		time.Sleep(showdownPause)
 
 		err := services.From(ctx).Tables.With(id, func(table *poker.Table) error {
-			for _, player := range table.Players {
-				if player.Leaving {
-					table.RemovePlayer(player.UserID)
-				}
-			}
-
-			if table.CanStartHand() {
-				table.NewHand()
-			}
+			table.StartNextHand()
 			return nil
 		})
 		if err != nil {

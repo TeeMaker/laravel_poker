@@ -5,6 +5,7 @@ export interface SeatedPlayer {
     name: string;
     seat: number;
     stack: number;
+    committed: number;
     sat_out: boolean;
     folded: boolean;
     has_cards: boolean;
@@ -17,8 +18,12 @@ interface Props {
     myCards: Card[];
     currentSeat: number | null;
     pot: number;
+    currentBet: number | null;
     communityCards: Card[] | null;
     winningCards: Card[] | null;
+    bbSeat: number | null;
+    sbSeat: number | null;
+    buttonSeat: number | null;
 }
 
 // Clockwise from the bottom, which is where the viewer sits.
@@ -39,16 +44,23 @@ export default function PokerTable({
     myCards,
     currentSeat,
     pot,
+    currentBet,
     communityCards,
     winningCards,
+    bbSeat,
+    sbSeat,
+    buttonSeat,
 }: Props) {
     return (
         <div className="overflow-x-auto">
             <div className="relative mx-auto h-[720px] w-[1024px]">
                 <div className="absolute inset-x-[8%] inset-y-[8%] rounded-full border-8 border-amber-900 bg-green-800" />
 
-                <div className="absolute left-1/2 top-[40%] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2">
-                    <p className="font-semibold text-white">Pot: {pot}</p>
+                <div className="absolute left-1/2 top-[44%] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2">
+                    <div className="text-center text-white">
+                        <p className="font-semibold">Pot: {pot}</p>
+                        <p className="text-sm">Current bet: {currentBet ?? 0}</p>
+                    </div>
                     <CardRow cards={communityCards ?? []} winningCards={winningCards ?? []} />
                 </div>
 
@@ -61,6 +73,11 @@ export default function PokerTable({
                             key={seat}
                             className={`absolute flex -translate-x-1/2 flex-col items-center gap-2 ${position}`}
                         >
+                            {seated && seated.committed > 0 && (
+                                <p className="rounded-full bg-gray-900 px-3 py-1 text-sm text-white">
+                                    Committed: {seated.committed}
+                                </p>
+                            )}
                             {seat === mySeat && !seated?.folded && (
                                 <CardRow cards={myCards} winningCards={winningCards ?? []} />
                             )}
@@ -76,8 +93,27 @@ export default function PokerTable({
                             {seated ? (
                                 <div
                                     aria-current={seat === currentSeat || undefined}
-                                    className={`w-36 rounded-lg bg-gray-900 px-3 py-2 text-center text-sm text-white ${seat === currentSeat ? 'ring-4 ring-yellow-400' : ''} ${seated.sat_out || seated.folded ? 'opacity-60' : ''}`}
+                                    className={`relative w-36 rounded-lg bg-gray-900 px-3 py-2 text-center text-sm text-white ${seat === currentSeat ? 'ring-4 ring-yellow-400' : ''} ${seated.sat_out || seated.folded ? 'opacity-60' : ''}`}
                                 >
+                                    <div className="absolute -right-3 -top-3 flex gap-1">
+                                        {seat === buttonSeat && (
+                                            <SeatMarker
+                                                label="D"
+                                                title="Dealer button"
+                                                color="bg-white text-gray-900"
+                                            />
+                                        )}
+                                        {seat === sbSeat && (
+                                            <SeatMarker label="SB" title="Small blind" color="bg-blue-600 text-white" />
+                                        )}
+                                        {seat === bbSeat && (
+                                            <SeatMarker
+                                                label="BB"
+                                                title="Big blind"
+                                                color="bg-amber-400 text-gray-900"
+                                            />
+                                        )}
+                                    </div>
                                     <p className="truncate font-semibold">{seated.name}</p>
                                     <p>{seated.stack}</p>
                                     {seated.folded && <p className="font-semibold text-red-400">Folded</p>}
@@ -93,6 +129,19 @@ export default function PokerTable({
                 })}
             </div>
         </div>
+    );
+}
+
+function SeatMarker({ label, title, color }: { label: string; title: string; color: string }) {
+    return (
+        <span
+            role="img"
+            aria-label={title}
+            title={title}
+            className={`flex size-7 items-center justify-center rounded-full border-2 border-gray-900 text-xs font-bold shadow ${color}`}
+        >
+            {label}
+        </span>
     );
 }
 

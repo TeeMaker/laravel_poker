@@ -24,6 +24,9 @@ interface Props {
     currentBet: number | null;
     communityCards: Card[];
     winningCards: Card[] | null;
+    bbSeat: number | null;
+    sbSeat: number | null;
+    buttonSeat: number | null;
 }
 
 export default function Tables({
@@ -35,6 +38,9 @@ export default function Tables({
     currentBet,
     communityCards,
     winningCards,
+    bbSeat,
+    sbSeat,
+    buttonSeat,
 }: Props) {
     const { data, setData, post, processing, errors, reset } = useForm({ amount: '' });
 
@@ -70,7 +76,18 @@ export default function Tables({
 
     function reload() {
         router.reload({
-            only: ['player', 'players', 'pot', 'currentSeat', 'currentBet', 'communityCards', 'winningCards'],
+            only: [
+                'player',
+                'players',
+                'pot',
+                'currentSeat',
+                'currentBet',
+                'communityCards',
+                'winningCards',
+                'bbSeat',
+                'sbSeat',
+                'buttonSeat',
+            ],
         });
     }
 
@@ -124,16 +141,13 @@ export default function Tables({
                 myCards={player?.cards ?? []}
                 currentSeat={currentSeat}
                 pot={pot}
+                currentBet={currentBet}
                 communityCards={communityCards}
                 winningCards={winningCards}
+                bbSeat={bbSeat}
+                sbSeat={sbSeat}
+                buttonSeat={buttonSeat}
             />
-
-            {player && (
-                <div>
-                    <p>Committed: {player.committed}</p>
-                    <p>Current bet: {currentBet}</p>
-                </div>
-            )}
 
             <div className="mx-auto flex max-w-5xl flex-wrap items-start justify-center gap-3 p-4">
                 <form onSubmit={fold}>

@@ -39,6 +39,7 @@ type Hand struct {
 	TurnSeat       *int
 	BBSeat         *int
 	SBSeat         *int
+	ButtonSeat     *int
 	Players        []Player
 	Deck           *Deck
 	CommunityCards []*Card
@@ -94,7 +95,7 @@ func (h *Hand) CurrentPlayer() *Player {
 	return nil
 }
 
-func (h *Hand) nextSeat(seat *int) *int {
+func (h *Hand) NextSeat(seat *int) *int {
 	if seat == nil || len(h.Players) == 0 {
 		return nil
 	}
@@ -102,10 +103,26 @@ func (h *Hand) nextSeat(seat *int) *int {
 	next := (*seat + 1) % len(h.Players)
 
 	if h.Players[next].Folded {
-		return h.nextSeat(&next)
+		return h.NextSeat(&next)
 	}
 
 	return &next
+}
+
+// buttonSeat finds the last dealt-in seat before the small blind. It is only
+// right before anyone folds, so it is worked out once when the hand starts.
+func (h *Hand) buttonSeat() *int {
+	// Heads-up, the button posts the small blind.
+	if h.SBSeat == nil || len(h.ActivePlayers()) == 2 {
+		return h.SBSeat
+	}
+
+	seat := h.BBSeat
+	for next := h.NextSeat(seat); *next != *h.SBSeat; next = h.NextSeat(seat) {
+		seat = next
+	}
+
+	return seat
 }
 
 func (h *Hand) Bet(UserID int64, amount int) error {
@@ -128,7 +145,7 @@ func (h *Hand) Bet(UserID int64, amount int) error {
 	player.Committed += amount
 	h.Pot += amount
 	h.CurrentBet = max(h.CurrentBet, player.Committed)
-	h.TurnSeat = h.nextSeat(h.TurnSeat)
+	h.TurnSeat = h.NextSeat(h.TurnSeat)
 
 	if h.CheckRoundOver() {
 		h.NextRound()
@@ -146,7 +163,7 @@ func (h *Hand) Fold(UserID int64) error {
 
 	player.Folded = true
 	player.Acted = true
-	h.TurnSeat = h.nextSeat(h.TurnSeat)
+	h.TurnSeat = h.NextSeat(h.TurnSeat)
 
 	if h.CheckRoundOver() {
 		h.NextRound()
@@ -167,7 +184,7 @@ func (h *Hand) Check(UserID int64) error {
 	}
 
 	player.Acted = true
-	h.TurnSeat = h.nextSeat(h.TurnSeat)
+	h.TurnSeat = h.NextSeat(h.TurnSeat)
 
 	if h.CheckRoundOver() {
 		h.NextRound()
@@ -277,11 +294,14 @@ func (h *Hand) NextRound() {
 	for i := range h.Players {
 		player := &h.Players[i]
 		player.Committed = 0
-		player.Acted = false
+		// A folded player keeps Acted, which tells them apart from anyone not dealt in.
+		if !player.Folded {
+			player.Acted = false
+		}
 	}
 
 	h.CurrentBet = 0
-	h.TurnSeat = h.nextSeat(h.BBSeat)
+	h.TurnSeat = h.NextSeat(h.BBSeat)
 
 	if !h.FlopDelt {
 		h.Flop()
