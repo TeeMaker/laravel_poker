@@ -4,6 +4,8 @@
 
 I was eager to test out the new Laravel for go framework, so I decided to combine it with another project I've been putting off, making a card game.
 
+( This was also my first solo project utilizing React )
+
 ## User Accounts
 
 Register with a Name, Email and Password. Accounts are stored in the database with the passwords in a non-readable format.
@@ -39,3 +41,6 @@ Sit out or leave to stop getting delt in the next hand.
 ## AI usage
 
 Claude code was used as a coding assitant in the project.
+
+## Screen shots
+![poker game](example_game.png)
